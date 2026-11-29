@@ -43,7 +43,7 @@ public class ShopController {
     @PostMapping
     public Result saveShop(@RequestBody Shop shop) {
         // 写入数据库
-        shopService.save(shop);
+        if (!shopService.save(shop)) return Result.fail("新增店铺失败");
         // 返回店铺id
         return Result.ok(shop.getId());
     }

@@ -7,7 +7,6 @@ import com.hmdp.dto.Result;
 import com.hmdp.entity.Shop;
 import com.hmdp.mapper.ShopMapper;
 import com.hmdp.service.IShopService;
-import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.SystemConstants;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
@@ -16,7 +15,10 @@ import org.springframework.data.redis.connection.RedisGeoCommands;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.domain.geo.GeoReference;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.geo.Point;
+import org.springframework.data.geo.Metrics;
 
 import javax.annotation.Resource;
 import java.util.*;
@@ -40,45 +42,53 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     private StringRedisTemplate stringRedisTemplate;
 
     @Resource
-    private CacheClient cacheClient;
+    private ShopDetailsCache cache;
 
     @Override
     public Result queryById(Long id) {
-        // 解决缓存穿透
-        Shop shop = cacheClient
-                .queryWithPassThrough(CACHE_SHOP_KEY, id, Shop.class, this::getById, CACHE_SHOP_TTL, TimeUnit.MINUTES);
-
-        // 互斥锁解决缓存击穿
-        // Shop shop = cacheClient
-        //         .queryWithMutex(CACHE_SHOP_KEY, id, Shop.class, this::getById, CACHE_SHOP_TTL, TimeUnit.MINUTES);
-
-        // 逻辑过期解决缓存击穿
-        // Shop shop = cacheClient
-        //         .queryWithLogicalExpire(CACHE_SHOP_KEY, id, Shop.class, this::getById, 20L, TimeUnit.SECONDS);
-
-        if (shop == null) {
-            return Result.fail("店铺不存在！");
-        }
-        // 7.返回
-        return Result.ok(shop);
+        Shop shop = cache.get(id);
+        return shop == null ? Result.fail("店铺不存在！") : Result.ok(shop);
     }
 
     @Override
-    @Transactional
+    public boolean save(Shop shop) {
+        if (baseMapper.insert(shop) != 1) return false;
+        cache.refresh(shop.getId(), true);
+        indexLocation(shop);
+        return true;
+    }
+
+    @Override
     public Result update(Shop shop) {
         Long id = shop.getId();
-        if (id == null) {
-            return Result.fail("店铺id不能为空");
+        if (id == null) return Result.fail("店铺id不能为空");
+        Shop old = getById(id);
+        if (old == null || !updateById(shop)) return Result.fail("店铺不存在或更新失败");
+        cache.refresh(id, false);
+        Shop updated = getById(id);
+        if (!Objects.equals(old.getTypeId(), updated.getTypeId())) {
+            stringRedisTemplate.opsForGeo().remove(SHOP_GEO_KEY + old.getTypeId(), id.toString());
         }
-        // 1.更新数据库
-        updateById(shop);
-        // 2.删除缓存
-        stringRedisTemplate.delete(CACHE_SHOP_KEY + id);
+        indexLocation(updated);
         return Result.ok();
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void indexLocations() {
+        list().forEach(this::indexLocation);
+    }
+
+    private void indexLocation(Shop shop) {
+        if (shop.getTypeId() == null || shop.getX() == null || shop.getY() == null) return;
+        stringRedisTemplate.opsForGeo().add(SHOP_GEO_KEY + shop.getTypeId(),
+                new Point(shop.getX(), shop.getY()), shop.getId().toString());
     }
 
     @Override
     public Result queryShopByType(Integer typeId, Integer current, Double x, Double y) {
+        if (current < 1 || current > 1000) return Result.fail("页码超出范围");
+        if (x != null && y != null && (!Double.isFinite(x) || !Double.isFinite(y)
+                || Math.abs(x) > 180 || Math.abs(y) > 85.05112878)) return Result.fail("坐标超出范围");
         // 1.判断是否需要根据坐标查询
         if (x == null || y == null) {
             // 不需要坐标查询，按数据库查询
@@ -99,8 +109,8 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
                 .search(
                         key,
                         GeoReference.fromCoordinate(x, y),
-                        new Distance(5000),
-                        RedisGeoCommands.GeoSearchCommandArgs.newGeoSearchArgs().includeDistance().limit(end)
+                        new Distance(5, Metrics.KILOMETERS),
+                        RedisGeoCommands.GeoSearchCommandArgs.newGeoSearchArgs().includeDistance().sortAscending().limit(end)
                 );
         // 4.解析出id
         if (results == null) {
@@ -126,7 +136,7 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         String idStr = StrUtil.join(",", ids);
         List<Shop> shops = query().in("id", ids).last("ORDER BY FIELD(id," + idStr + ")").list();
         for (Shop shop : shops) {
-            shop.setDistance(distanceMap.get(shop.getId().toString()).getValue());
+            shop.setDistance(distanceMap.get(shop.getId().toString()).in(Metrics.KILOMETERS).getValue() * 1000);
         }
         // 6.返回
         return Result.ok(shops);
