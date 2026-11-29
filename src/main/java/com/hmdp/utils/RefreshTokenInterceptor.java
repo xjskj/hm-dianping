@@ -26,7 +26,8 @@ public class RefreshTokenInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         // 1.获取请求头中的token
         String token = request.getHeader("authorization");
-        if (StrUtil.isBlank(token)) {
+        if (token != null && token.startsWith("Bearer ")) token = token.substring(7).strip();
+        if (StrUtil.isBlank(token) || token.length() > 100) {
             return true;
         }
         // 2.基于TOKEN获取redis中的用户
