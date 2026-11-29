@@ -34,6 +34,30 @@ logging:
     dateformat: mm:ss.SSS
 hmdp:
   admin-user-id: ${HMDP_ADMIN_USER_ID:0}
+  ai:
+    api-key: ${HMDP_AI_API_KEY:}
+    base-url: ${HMDP_AI_BASE_URL:https://api.openai.com/v1}
+    model: ${HMDP_AI_MODEL:gpt-4.1-mini}
+    skills:
+      visit-note:
+        title: 探店笔记
+        prompt: 根据实际素材写一份中文探店笔记，包含标题、正文和适量标签。保留事实，缺少体验时使用待补充标记。
+      review-summary:
+        title: 评价总结
+        merchant-only: true
+        prompt: 基于提供的店铺评价归纳优点、反复出现的问题和改进动作。注明样本数量，样本为空时明确说明。
+      merchant-reply:
+        title: 商家回复
+        merchant-only: true
+        prompt: 针对提供的一条评价起草商家回复。表达理解和可执行的改进，不虚构承诺或补偿。
+      voucher-copy:
+        title: 优惠券文案
+        merchant-only: true
+        prompt: 根据真实的券和店铺信息起草标题和宣传文案。精确保留适用条件与优惠金额。
+      short-video:
+        title: 短视频脚本
+        merchant-only: true
+        prompt: 生成约 30 秒短视频脚本，列出时间段、画面和口播。避免编造店铺卖点。
   rocketmq:
     nameserver: ${HMDP_ROCKETMQ_NAMESERVER:127.0.0.1:9876}
     topic: ${HMDP_ROCKETMQ_TOPIC:hmdp-voucher-orders}
