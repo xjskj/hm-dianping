@@ -229,8 +229,19 @@
 .seckill-box div{
     font-size: 12px;
 }
-.disable-btn{
-    background-color: #adacab;
+.voucher-message {
+    color: #666;
+    margin: 12px 0;
+    font-size: 14px;
+}
+button.voucher-btn {
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+button.voucher-btn:disabled {
+    background-color: #767676;
+    cursor: default;
 }
 .seckill-time{
     color: #F63;

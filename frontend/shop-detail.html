@@ -59,13 +59,16 @@
     <span class="line-right">查看详情 <i class="el-icon-arrow-right"></i></span>
   </div>
   <div class="shop-divider"></div>
+    <div style="padding: 12px"><a :href="'/operations.html?shopId=' + shop.id">预约到店、评价与 AI 助手</a></div>
   <div class="shop-voucher">
     <div>
       <span class="voucher-icon">券</span>
       <span style="font-weight: bold;">代金券</span>
     </div>
-    <div style="padding: 12px"><a :href="'/operations.html?shopId=' + shop.id">预约到店、评价与 AI 助手</a></div>
-    <div class="voucher-box" v-for="v in vouchers" :key="v.id" v-if="!v.type || !isEnd(v)">
+    <p class="voucher-message" v-if="voucherLoadState === 'loading'">正在加载代金券…</p>
+    <p class="voucher-message" v-else-if="voucherLoadState === 'failed'">代金券加载失败，请刷新重试。</p>
+    <p class="voucher-message" v-else-if="!vouchers.length">该店铺暂无代金券。</p>
+    <div class="voucher-box" v-for="v in vouchers" :key="v.id">
       <div class="voucher-circle">
         <div class="voucher-b"></div>
         <div class="voucher-b"></div>
@@ -78,11 +81,12 @@
       </div>
       <div class="voucher-right">
         <div v-if="v.type" class="seckill-box">
-          <div class="voucher-btn" :class="{'disable-btn': isNotBegin(v) || v.stock < 1}" @click="seckill(v)">限时抢购</div>
-          <div class="seckill-stock">剩余 <span>{{v.stock}}</span> 张</div>
-          <div class="seckill-time">{{formatTime(v)}}</div>
+          <button type="button" class="voucher-btn" :disabled="seckillLabel(v) !== '限时抢购'"
+                  @click="seckill(v)">{{seckillLabel(v)}}</button>
+          <div class="seckill-stock" v-if="hasCampaign(v)">剩余 <span>{{v.stock}}</span> 张</div>
+          <div class="seckill-time" v-if="hasCampaign(v)">{{formatTime(v)}}</div>
         </div>
-        <div class="voucher-btn" v-else @click="claim(v)">领取</div>
+        <button type="button" class="voucher-btn" v-else @click="claim(v)">领取</button>
       </div>
     </div>
   </div>
@@ -151,7 +155,10 @@
     data: {
       util,
       shop: {},
-      vouchers: []
+      vouchers: [],
+      voucherLoadState: "loading",
+      now: Date.now(),
+      voucherClock: null
     },
     created() {
       // 获取参数
@@ -160,6 +167,10 @@
       this.queryShopById(shopId);
       // 查询优惠券信息
       this.queryVoucher(shopId);
+      this.voucherClock = window.setInterval(() => { this.now = Date.now(); }, 1000);
+    },
+    beforeDestroy() {
+      window.clearInterval(this.voucherClock);
     },
     methods: {
       goBack() {
@@ -174,29 +185,31 @@
         .catch(this.$message.error)
       },
       queryVoucher(shopId) {
+        this.voucherLoadState = "loading";
         axios.get("/voucher/list/" + shopId)
-        .then(({data}) => {
-          this.vouchers = data;
-        })
-        .catch(this.$message.error)
+          .then(({data}) => {
+            this.vouchers = data || [];
+            this.voucherLoadState = "ready";
+          })
+          .catch(() => { this.voucherLoadState = "failed"; });
       },
-      formatTime(v){
-        let b = new Date(v.beginTime);
-        let e = new Date(v.endTime);
-        return b.getMonth() + 1 + "月" + b.getDate() + "日 "
-          +  b.getHours() + ":" + this.formatMinutes(b.getMinutes())
-          + " ~ "/*  + e.getMonth() + 1 + "月" + e.getDate() + "日 " */
-          +  e.getHours() + ":" + this.formatMinutes(e.getMinutes());
+      hasCampaign(v) {
+        // 兼容旧数据中只有代金券记录、缺少秒杀活动记录的情况。
+        return Number.isInteger(v.stock) && Number.isFinite(Date.parse(v.beginTime))
+          && Date.parse(v.endTime) > Date.parse(v.beginTime);
       },
-      formatMinutes(m){
-        if(m < 10) m = "0" + m
-        return m;
+      seckillLabel(v) {
+        if (!this.hasCampaign(v)) return "未开放";
+        if (this.now >= Date.parse(v.endTime)) return "已结束";
+        if (this.now < Date.parse(v.beginTime)) return "未开始";
+        if (v.stock <= 0) return "已抢完";
+        return "限时抢购";
       },
-      isNotBegin(v){
-        return new Date(v.beginTime).getTime() > new Date().getTime();
-      },
-      isEnd(v){
-        return new Date(v.endTime).getTime() < new Date().getTime();
+      formatTime(v) {
+        const format = new Intl.DateTimeFormat("zh-CN", {
+          month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false
+        });
+        return format.format(new Date(v.beginTime)) + " ～ " + format.format(new Date(v.endTime));
       },
       claim(v) {
         axios.post("/voucher-order/claim/" + v.id)
@@ -204,27 +217,9 @@
           .catch(this.$message.error);
       },
       seckill(v){
-        if(!token){
-          this.$message.error("请先登录")
-          // 未登录，跳转
-          setTimeout(() => {
-            location.href = "/login.html"
-          }, 200);
-          return;
-        }
-        if(this.isNotBegin(v)){
-          this.$message.error("优惠券抢购尚未开始！")
-          return;
-        }
-        if(this.isEnd(v)){
-          this.$message.error("优惠券抢购已经结束！")
-          return;
-        }
-        if(v.stock < 1){
-          this.$message.error("库存不足，请刷新再试试！")
-          return;
-        }
-        let id = v.id;
+        this.now = Date.now();
+        if (this.seckillLabel(v) !== "限时抢购") return;
+        const id = v.id;
         // 秒杀抢购
         axios.post("/voucher-order/seckill/" + id)
         .then(({data}) => {
