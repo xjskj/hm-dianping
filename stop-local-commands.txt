@@ -1,0 +1,30 @@
+黑马点评 — 停止命令
+
+打开 Windows 命令提示符（CMD），按顺序逐行执行。路径按这台电脑现有部署填写。MySQL 和 Redis 是 WSL 实例，共用它们的其他项目也会失去连接。
+
+一、停止 Nginx。第二条同时处理之前独立解压启动的前端。
+
+set "HMDP_RUNTIME=D:/codex/2026-11-29/f-java-redis-02-nginx-1/work/hm-dianping/.runtime"
+if exist "%HMDP_RUNTIME%/logs/nginx.pid" "%HMDP_RUNTIME%/nginx.exe" -p "%HMDP_RUNTIME%/" -c nginx.conf -s quit
+set "HMDP_FRONT=D:/codex/2026-11-29/f-java-redis-02-nginx-1/outputs/nginx-frontend"
+if exist "%HMDP_FRONT%/logs/nginx.pid" "%HMDP_FRONT%/nginx.exe" -p "%HMDP_FRONT%/" -c nginx.conf -s quit
+
+二、停止后端和本地 AI。命令会根据 PID 文件查进程，再核对启动文件。
+
+powershell.exe -NoProfile -Command "$f=Join-Path $env:HMDP_RUNTIME 'backend.pid'; if(Test-Path -LiteralPath $f){$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int](Get-Content -LiteralPath $f)); if($p.Name -eq 'java.exe' -and $p.CommandLine -like '*hm-dianping-0.0.1-SNAPSHOT.jar*'){Stop-Process -Id $p.ProcessId}}"
+powershell.exe -NoProfile -Command "$f=Join-Path $env:HMDP_RUNTIME 'model.pid'; if(Test-Path -LiteralPath $f){$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int](Get-Content -LiteralPath $f)); if($p.ExecutablePath -eq 'D:/codex/2026-11-29/f-java-redis-02-nginx-1/work/llama/llama-server.exe'.Replace('/','\')){Stop-Process -Id $p.ProcessId}}"
+
+三、停止项目的 RocketMQ Broker 和 NameServer。两条命令只匹配用项目数据目录启动的 JVM，退出可能需要几秒。
+
+wsl -u root --exec pkill -TERM -f "/java .* -Duser.home=/var/lib/hmdp-rocketmq .*org[.]apache[.]rocketmq[.]broker[.]BrokerStartup"
+wsl -u root --exec pkill -TERM -f "/java .* -Duser.home=/var/lib/hmdp-rocketmq .*org[.]apache[.]rocketmq[.]namesrv[.]NamesrvStartup"
+
+四、停止 Redis 和 MySQL。Redis 提示输入密码时使用本机已有的 Redis 密码，输入不会回显。已停止的 Redis 可以跳过。
+
+wsl --exec redis-cli --askpass -e SHUTDOWN SAVE
+wsl -u root --exec systemctl stop mysql
+
+五、检查端口。以下两条命令应无输出。
+
+netstat -ano -p tcp | findstr LISTENING | findstr /C:":8080 " /C:":8081 " /C:":18090 "
+wsl -u root --exec ss -lntH | findstr /C:":3306 " /C:":6379 " /C:":9876 " /C:":10911 "

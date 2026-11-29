@@ -1,0 +1,12 @@
+黑马点评 — 启动命令
+
+打开 Windows 命令提示符（CMD），按顺序逐行执行下面的命令。前两条 WSL 命令准备 Redis 的持久化目录和实例。项目原有入口会启动 MySQL、RocketMQ、本地 AI、Spring Boot 和 Nginx，并检查站点接口。
+
+cd /d "F:\JAVA后端开发资料\Redis\02-实战篇\代码\hm-dianping"
+wsl -u root --exec mkdir -p /var/lib/hmdp-redis
+wsl -u root --cd /var/lib/hmdp-redis --exec bash -lc "if ! ss -lntH | grep -Eq ':6379[[:space:]]'; then redis-server /etc/redis/redis.conf --dir /var/lib/hmdp-redis --logfile /var/lib/hmdp-redis/redis.log --appendonly yes --daemonize yes; fi"
+call start-local.cmd
+
+显示 http://127.0.0.1:8080/ 后可以打开页面。以下命令可单独确认站点接口是否正常。
+
+curl.exe -f http://127.0.0.1:8080/api/shop-type/list
