@@ -3,11 +3,13 @@ set -euo pipefail
 distribution="${1:?Pass the extracted RocketMQ 5.5.1 directory}"
 state="${HMDP_ROCKETMQ_STATE:-/var/lib/hmdp-rocketmq}"
 mkdir -p "$state"
+# Windows talks directly to the WSL adapter when localhost forwarding is unavailable.
+broker_ip="${HMDP_ROCKETMQ_BROKER_IP:-$(hostname -I | awk '{print $1}')}"
 cat > "$state/broker.conf" <<EOF
 brokerClusterName=HmdpLocal
 brokerName=hmdp-local
 brokerId=0
-brokerIP1=127.0.0.1
+brokerIP1=$broker_ip
 listenPort=10911
 storePathRootDir=$state/store
 storePathCommitLog=$state/store/commitlog
@@ -34,7 +36,8 @@ for i in {1..20}; do
 done
 start mqbroker -n "$NAMESRV_ADDR" -c "$state/broker.conf"
 for i in {1..20}; do
-    if bash "$distribution/bin/mqadmin" updateTopic -n "$NAMESRV_ADDR" -b 127.0.0.1:10911 -t hmdp-voucher-orders -r 4 -w 4 > "$state/topic.log" 2>&1; then
+    bash "$distribution/bin/mqadmin" updateTopic -n "$NAMESRV_ADDR" -b 127.0.0.1:10911 -t hmdp-voucher-orders -r 4 -w 4 > "$state/topic.log" 2>&1 || true
+    if grep -q "create topic .* success" "$state/topic.log"; then
         exit 0
     fi
     sleep 2

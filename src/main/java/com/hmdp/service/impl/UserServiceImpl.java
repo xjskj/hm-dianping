@@ -15,6 +15,8 @@ import com.hmdp.utils.RegexUtils;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.BitFieldSubCommands;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -42,6 +44,12 @@ import static com.hmdp.utils.SystemConstants.USER_NICK_NAME_PREFIX;
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
 
+    private static final DefaultRedisScript<Long> USE_CODE = new DefaultRedisScript<>(
+            "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end",
+            Long.class);
+    @Value("${hmdp.demo-phone:}")
+    private String demoPhone;
+
     @Resource
     private StringRedisTemplate stringRedisTemplate;
 
@@ -52,16 +60,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             // 2.如果不符合，返回错误信息
             return Result.fail("手机号格式错误！");
         }
+        if (!Boolean.TRUE.equals(stringRedisTemplate.opsForValue()
+                .setIfAbsent("login:code:rate:" + phone, "1", java.time.Duration.ofSeconds(30)))) {
+            return Result.fail("请稍后再获取验证码");
+        }
         // 3.符合，生成验证码
         String code = RandomUtil.randomNumbers(6);
 
-        // 4.保存验证码到 session
+        // 验证码保存在 Redis，由登录请求一次性消费。
         stringRedisTemplate.opsForValue().set(LOGIN_CODE_KEY + phone, code, LOGIN_CODE_TTL, TimeUnit.MINUTES);
 
         // 5.发送验证码
         log.debug("发送短信验证码成功，验证码：{}", code);
         // 返回ok
-        return Result.ok();
+        return phone.equals(demoPhone) ? Result.ok(Map.of("demoCode", code)) : Result.ok();
     }
 
     @Override
@@ -73,9 +85,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             return Result.fail("手机号格式错误！");
         }
         // 3.从redis获取验证码并校验
-        String cacheCode = stringRedisTemplate.opsForValue().get(LOGIN_CODE_KEY + phone);
         String code = loginForm.getCode();
-        if (cacheCode == null || !cacheCode.equals(code)) {
+        if (code == null || !code.matches("[0-9]{6}") || !Long.valueOf(1).equals(stringRedisTemplate.execute(
+                USE_CODE, List.of(LOGIN_CODE_KEY + phone), code))) {
             // 不一致，报错
             return Result.fail("验证码错误");
         }

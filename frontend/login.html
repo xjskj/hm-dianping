@@ -84,7 +84,9 @@
               sessionStorage.setItem("token", data);
             }
             // 跳转到首页
-            location.href = "/index.html"
+            const next = new URLSearchParams(location.search).get("next");
+            location.href = next && next.startsWith("/") && !next.startsWith("//") && !next.includes(String.fromCharCode(92))
+              ? next : "/index.html";
         })
         .catch(err => this.$message.error(err))
       },
@@ -98,7 +100,7 @@
         }
         // 发送验证码
         axios.post("/user/code?phone="+this.form.phone)
-          .then(() => {})
+          .then(({data}) => { if (data && data.demoCode) this.form.code = data.demoCode; })
           .catch(err => {
             console.log(err);
             this.$message.error(err)

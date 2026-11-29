@@ -37,15 +37,16 @@ public class OperationsController {
     @PostMapping("/reservations")
     public Result reserve(@RequestBody ReservationRequest request) {
         LocalDateTime now = LocalDateTime.now();
-        if (request.visitAt() == null || !request.visitAt().isAfter(now)
-                || request.visitAt().isAfter(now.plusDays(30)) || request.partySize() < 1 || request.partySize() > 20) {
+        LocalDateTime visitAt = request.visitAt() == null ? null : request.visitAt().withSecond(0).withNano(0);
+        if (visitAt == null || !visitAt.isAfter(now)
+                || visitAt.isAfter(now.plusDays(30)) || request.partySize() < 1 || request.partySize() > 20) {
             return Result.fail("请选择未来 30 天内的时间，人数为 1 至 20 人");
         }
         if (queries.shop(request.shopId()) == null) return Result.fail("店铺不存在");
         try {
             // 使用数据库唯一键拦住并发的相同预约，取消后允许重新预约。
             jdbc.update("INSERT INTO tb_reservation (user_id,shop_id,visit_at,party_size) VALUES (?,?,?,?)",
-                    queries.userId(), request.shopId(), request.visitAt().withSecond(0).withNano(0), request.partySize());
+                    queries.userId(), request.shopId(), visitAt, request.partySize());
         } catch (DuplicateKeyException e) {
             return Result.fail("该时间已有预约");
         }

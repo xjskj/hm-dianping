@@ -1,63 +1,51 @@
 package com.hmdp.controller;
 
-import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.util.StrUtil;
 import com.hmdp.dto.Result;
-import com.hmdp.utils.SystemConstants;
-import lombok.extern.slf4j.Slf4j;
+import com.hmdp.utils.UserHolder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 
-@Slf4j
 @RestController
-@RequestMapping("upload")
+@RequestMapping("/upload")
 public class UploadController {
+    private static final Map<String, String> TYPES = Map.of(
+            "image/jpeg", "jpg", "image/png", "png", "image/webp", "webp", "image/gif", "gif");
+    private final Path root;
 
-    @PostMapping("blog")
-    public Result uploadImage(@RequestParam("file") MultipartFile image) {
-        try {
-            // 获取原始文件名称
-            String originalFilename = image.getOriginalFilename();
-            // 生成新文件名
-            String fileName = createNewFileName(originalFilename);
-            // 保存文件
-            image.transferTo(new File(SystemConstants.IMAGE_UPLOAD_DIR, fileName));
-            // 返回结果
-            log.debug("文件上传成功，{}", fileName);
-            return Result.ok(fileName);
-        } catch (IOException e) {
-            throw new RuntimeException("文件上传失败", e);
-        }
+    public UploadController(@Value("${hmdp.upload-dir:./uploads}") String root) {
+        this.root = Path.of(root).toAbsolutePath().normalize();
     }
 
-    @GetMapping("/blog/delete")
-    public Result deleteBlogImg(@RequestParam("name") String filename) {
-        File file = new File(SystemConstants.IMAGE_UPLOAD_DIR, filename);
-        if (file.isDirectory()) {
-            return Result.fail("错误的文件名称");
+    @PostMapping("/blog")
+    public Result uploadImage(@RequestParam("file") MultipartFile image) throws IOException {
+        String mime = image.getContentType();
+        String extension = mime == null ? null : TYPES.get(mime);
+        if (image.isEmpty() || image.getSize() > 5 * 1024 * 1024 || extension == null) {
+            return Result.fail("请选择不超过 5 MB 的 JPG、PNG、WebP 或 GIF 图片");
         }
-        FileUtil.del(file);
+        String userPath = "blogs/" + UserHolder.getUser().getId() + "/";
+        String name = UUID.randomUUID() + "." + extension;
+        Files.createDirectories(root.resolve(userPath));
+        image.transferTo(root.resolve(userPath + name));
+        return Result.ok("/" + userPath + name);
+    }
+
+    @DeleteMapping("/blog")
+    public Result deleteBlogImg(@RequestParam("name") String filename) throws IOException {
+        // 仅接受系统为当前登录用户分配的文件名。
+        String prefix = "/blogs/" + UserHolder.getUser().getId() + "/";
+        if (!filename.startsWith(prefix) || !filename.substring(prefix.length())
+                .matches("[a-f0-9-]{36}\\.(jpg|png|webp|gif)")) {
+            return Result.fail("文件名无效或无权删除此图片");
+        }
+        Files.deleteIfExists(root.resolve(filename.substring(1)));
         return Result.ok();
-    }
-
-    private String createNewFileName(String originalFilename) {
-        // 获取后缀
-        String suffix = StrUtil.subAfter(originalFilename, ".", true);
-        // 生成目录
-        String name = UUID.randomUUID().toString();
-        int hash = name.hashCode();
-        int d1 = hash & 0xF;
-        int d2 = (hash >> 4) & 0xF;
-        // 判断目录是否存在
-        File dir = new File(SystemConstants.IMAGE_UPLOAD_DIR, StrUtil.format("/blogs/{}/{}", d1, d2));
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
-        // 生成文件名
-        return StrUtil.format("/blogs/{}/{}/{}.{}", d1, d2, name, suffix);
     }
 }

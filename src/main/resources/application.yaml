@@ -23,6 +23,10 @@ spring:
     baseline-on-migrate: true
     baseline-version: 0
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     default-property-inclusion: non_null # JSON处理时忽略非空字段
 mybatis-plus:
@@ -33,6 +37,8 @@ logging:
   pattern:
     dateformat: mm:ss.SSS
 hmdp:
+  upload-dir: ${HMDP_UPLOAD_DIR:./uploads}
+  demo-phone: ${HMDP_DEMO_PHONE:}
   admin-user-id: ${HMDP_ADMIN_USER_ID:0}
   mcp:
     origins: ${HMDP_MCP_ORIGINS:http://127.0.0.1:8080,http://localhost:8080}

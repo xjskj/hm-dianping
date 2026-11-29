@@ -23,7 +23,12 @@ import java.util.List;
 public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, VoucherOrder>
         implements IVoucherOrderService {
     private static final DefaultRedisScript<Long> RESERVE =
-            new DefaultRedisScript<>(new ClassPathResource("seckill.lua"), Long.class);
+            new DefaultRedisScript<>();
+
+    static {
+        RESERVE.setLocation(new ClassPathResource("seckill.lua"));
+        RESERVE.setResultType(Long.class);
+    }
 
     private final StringRedisTemplate redis;
     private final RedisIdWorker ids;
