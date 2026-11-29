@@ -33,6 +33,7 @@ logging:
   pattern:
     dateformat: mm:ss.SSS
 hmdp:
+  admin-user-id: ${HMDP_ADMIN_USER_ID:0}
   rocketmq:
     nameserver: ${HMDP_ROCKETMQ_NAMESERVER:127.0.0.1:9876}
     topic: ${HMDP_ROCKETMQ_TOPIC:hmdp-voucher-orders}

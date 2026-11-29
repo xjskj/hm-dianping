@@ -5,6 +5,9 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Shop;
+import com.hmdp.operations.BusinessQueries;
+import org.springframework.beans.factory.annotation.Value;
+import com.hmdp.utils.UserHolder;
 import com.hmdp.service.IShopService;
 import com.hmdp.utils.SystemConstants;
 import org.springframework.web.bind.annotation.*;
@@ -24,6 +27,10 @@ public class ShopController {
 
     @Resource
     public IShopService shopService;
+    @Resource
+    private BusinessQueries queries;
+    @Value("${hmdp.admin-user-id:0}")
+    private long adminId;
 
     /**
      * 根据id查询商铺信息
@@ -42,7 +49,8 @@ public class ShopController {
      */
     @PostMapping
     public Result saveShop(@RequestBody Shop shop) {
-        // 写入数据库
+        if (UserHolder.getUser().getId() != adminId) return Result.fail("无权新增店铺");
+        shop.setId(null);
         if (!shopService.save(shop)) return Result.fail("新增店铺失败");
         // 返回店铺id
         return Result.ok(shop.getId());
@@ -55,7 +63,10 @@ public class ShopController {
      */
     @PutMapping
     public Result updateShop(@RequestBody Shop shop) {
-        // 写入数据库
+        if (UserHolder.getUser() == null || shop.getId() == null
+                || (UserHolder.getUser().getId() != adminId && !queries.canOperate(shop.getId()))) {
+            return Result.fail("无权修改该店铺");
+        }
         return shopService.update(shop);
     }
 

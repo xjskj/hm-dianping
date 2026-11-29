@@ -3,6 +3,7 @@ package com.hmdp.controller;
 
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Voucher;
+import com.hmdp.operations.BusinessQueries;
 import com.hmdp.service.IVoucherService;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,6 +22,8 @@ public class VoucherController {
 
     @Resource
     private IVoucherService voucherService;
+    @Resource
+    private BusinessQueries queries;
 
     /**
      * 新增秒杀券
@@ -29,6 +32,13 @@ public class VoucherController {
      */
     @PostMapping("seckill")
     public Result addSeckillVoucher(@RequestBody Voucher voucher) {
+        if (voucher.getShopId() == null || !queries.canOperate(voucher.getShopId())) return Result.fail("无权管理该店铺的优惠券");
+        if (voucher.getStock() == null || voucher.getStock() < 1 || voucher.getBeginTime() == null
+                || voucher.getEndTime() == null || !voucher.getEndTime().isAfter(voucher.getBeginTime())) {
+            return Result.fail("库存或秒杀时间无效");
+        }
+        voucher.setId(null);
+        voucher.setType(1);
         voucherService.addSeckillVoucher(voucher);
         return Result.ok(voucher.getId());
     }
@@ -40,6 +50,9 @@ public class VoucherController {
      */
     @PostMapping
     public Result addVoucher(@RequestBody Voucher voucher) {
+        if (voucher.getShopId() == null || !queries.canOperate(voucher.getShopId())) return Result.fail("无权管理该店铺的优惠券");
+        voucher.setId(null);
+        voucher.setType(0);
         voucherService.save(voucher);
         return Result.ok(voucher.getId());
     }
