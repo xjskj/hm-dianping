@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>黑马点评 · 预约与 AI 助手</title>
+  <link rel="stylesheet" href="/css/operations.css">
+</head>
+<body>
+  <div id="operations" v-cloak>
+    <header>
+      <nav class="frame"><a href="/" class="brand">黑马点评</a><a href="/info.html">个人主页</a></nav>
+    </header>
+    <main class="frame">
+      <h1>预约与 AI 助手</h1>
+      <form class="shop" @submit.prevent="loadShop">
+        <label>店铺 ID <input v-model.number="shopId" type="number" min="1" required></label>
+        <button type="submit">查看店铺</button>
+        <a v-if="shop" :href="'/shop-detail.html?id=' + shop.id">{{ shop.name }} ›</a>
+      </form>
+      <p class="notice" v-if="notice" role="status">{{ notice }}</p>
+      <div class="grid">
+        <section>
+          <h2>预约到店</h2>
+          <form @submit.prevent="reserve">
+            <label>到店时间 <input v-model="visitAt" type="datetime-local" required></label>
+            <label>人数 <input v-model.number="partySize" type="number" min="1" max="20" required></label>
+            <button type="submit" :disabled="busy.reserve">提交预约</button>
+          </form>
+          <button class="secondary" @click="loadReservations">查看我的预约</button>
+          <button v-if="shop" class="secondary" @click="loadShopReservations">查看店铺预约</button>
+          <ul v-if="reservations.length">
+            <li v-for="r in reservations" :key="r.id">
+              {{ r.shopName || '本店' }} · {{ time(r.visitAt) }} · {{ r.partySize }} 人 ·
+              {{ r.status === 'BOOKED' ? '已预约' : '已取消' }}
+              <button v-if="!shopReservations && r.status === 'BOOKED' && Date.parse(r.visitAt) > Date.now()"
+                      class="secondary" @click="cancel(r.id)">取消</button>
+            </li>
+          </ul>
+          <p v-if="reservationsLoaded && !reservations.length">暂无预约。</p>
+        </section>
+        <section>
+          <h2>店铺评价</h2>
+          <form @submit.prevent="review">
+            <label>评分
+              <select v-model.number="rating"><option v-for="n in 5" :key="n" :value="n">{{ n }} 星</option></select>
+            </label>
+            <label>评价 <textarea v-model.trim="reviewText" maxlength="1000" required rows="3"></textarea></label>
+            <button type="submit" :disabled="busy.review">提交评价</button>
+          </form>
+          <ul v-if="reviews.length">
+            <li v-for="(item, index) in reviews" :key="index"><strong>{{ item.rating }} 星</strong> · {{ item.content }}</li>
+          </ul>
+          <p v-if="shop && !reviews.length">该店暂无评价。</p>
+        </section>
+        <section>
+          <h2>AI 技能中心</h2>
+          <p v-if="modelConfigured === false">模型服务暂未配置，仍可使用客服的业务查询。</p>
+          <form @submit.prevent="generate">
+            <label>技能
+              <select v-model="skill" required>
+                <option v-for="item in skills" :value="item.key" :key="item.key">
+                  {{ item.title }}{{ item.merchantOnly ? '（店铺运营）' : '' }}
+                </option>
+              </select>
+            </label>
+            <label>补充素材 <textarea v-model.trim="material" maxlength="4000" rows="4"
+                                placeholder="例如实际体验、主推内容或需回复的评价"></textarea></label>
+            <button type="submit" :disabled="busy.skill || !modelConfigured || !skill">
+              {{ busy.skill ? '生成中…' : '生成草稿' }}
+            </button>
+          </form>
+          <label v-if="draft">生成草稿 <textarea v-model="draft" rows="7"></textarea></label>
+        </section>
+        <section>
+          <h2>智能客服</h2>
+          <button class="secondary" @click="loadOrders">查看我的优惠券订单</button>
+          <ul v-if="orders.length">
+            <li v-for="o in orders" :key="o.orderId">{{ o.title }} · {{ o.orderId }} · {{ orderStatus(o.status) }}</li>
+          </ul>
+          <p v-if="ordersLoaded && !orders.length">暂无优惠券订单。</p>
+          <div class="conversation" role="log" aria-live="polite">
+            <p v-for="(turn, i) in turns" :key="i" :class="turn.role">
+              <strong>{{ turn.role === 'user' ? '我' : '客服' }}</strong> {{ turn.content }}
+            </p>
+          </div>
+          <form @submit.prevent="send">
+            <label>消息 <textarea v-model.trim="message" required maxlength="1000" rows="2"
+                              placeholder="例如，我有哪些预约？"></textarea></label>
+            <div>
+              <button type="submit" :disabled="busy.chat">{{ busy.chat ? '回复中…' : '发送' }}</button>
+              <button type="button" class="secondary" :disabled="busy.chat" @click="resetChat">新对话</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="/js/vue.js"></script>
+  <script src="/js/axios.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/operations.js"></script>
+</body>
+</html>

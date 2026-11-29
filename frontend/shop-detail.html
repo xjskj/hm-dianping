@@ -64,7 +64,8 @@
       <span class="voucher-icon">券</span>
       <span style="font-weight: bold;">代金券</span>
     </div>
-    <div class="voucher-box" v-for="v in vouchers" :key="v.id" v-if="!isEnd(v)">
+    <div style="padding: 12px"><a :href="'/operations.html?shopId=' + shop.id">预约到店、评价与 AI 助手</a></div>
+    <div class="voucher-box" v-for="v in vouchers" :key="v.id" v-if="!v.type || !isEnd(v)">
       <div class="voucher-circle">
         <div class="voucher-b"></div>
         <div class="voucher-b"></div>
@@ -196,6 +197,11 @@
       },
       isEnd(v){
         return new Date(v.endTime).getTime() < new Date().getTime();
+      },
+      claim(v) {
+        axios.post("/voucher-order/claim/" + v.id)
+          .then(({data}) => this.$message.success("已领取，订单号 " + data))
+          .catch(this.$message.error);
       },
       seckill(v){
         if(!token){
