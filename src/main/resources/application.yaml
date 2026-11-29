@@ -1,17 +1,18 @@
 server:
-  port: 8081
+  address: ${HMDP_BIND_ADDRESS:127.0.0.1}
+  port: ${HMDP_PORT:8081}
 spring:
   application:
     name: hmdp
   datasource:
-    driver-class-name: com.mysql.jdbc.Driver
-    url: jdbc:mysql://127.0.0.1:3306/hmdp?useSSL=false&serverTimezone=UTC
-    username: root
-    password: ${HMDP_SERVICE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${HMDP_JDBC_URL:jdbc:mysql://127.0.0.1:3306/hmdp?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
+    username: ${HMDP_DB_USER:root}
+    password: ${HMDP_DB_PASSWORD:${HMDP_SERVICE_PASSWORD:}}
   redis:
-    host: 192.168.150.101
-    port: 6379
-    password: ${HMDP_SERVICE_PASSWORD:}
+    host: ${HMDP_REDIS_HOST:127.0.0.1}
+    port: ${HMDP_REDIS_PORT:6379}
+    password: ${HMDP_REDIS_PASSWORD:${HMDP_SERVICE_PASSWORD:}}
     lettuce:
       pool:
         max-active: 10
@@ -24,6 +25,6 @@ mybatis-plus:
   type-aliases-package: com.hmdp.entity # 别名扫描包
 logging:
   level:
-    com.hmdp: debug
+    com.hmdp: info
   pattern:
     dateformat: mm:ss.SSS
