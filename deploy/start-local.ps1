@@ -43,8 +43,13 @@ function Wait-Port([int]$Port, $Process) {
     }
     throw "Port $Port did not start. See $logs."
 }
-& wsl.exe -u root --exec bash -lc 'systemctl start mysql && (ss -lnt | grep -q ":6379 " || redis-server /etc/redis/redis.conf --daemonize yes)'
-if ($LASTEXITCODE) { throw 'WSL MySQL or Redis could not start.' }
+& wsl.exe -u root --exec systemctl start mysql
+if ($LASTEXITCODE) { throw 'WSL MySQL could not start.' }
+$listeners = & wsl.exe --exec ss -lnt
+if (!(($listeners -join "`n") -match ':6379\s')) {
+    & wsl.exe -u root --exec redis-server /etc/redis/redis.conf --daemonize yes
+    if ($LASTEXITCODE) { throw 'WSL Redis could not start.' }
+}
 $oldWslEnv = $env:WSLENV
 try {
     $env:REDISCLI_AUTH = if ($env:HMDP_REDIS_PASSWORD) { $env:HMDP_REDIS_PASSWORD } else { $env:HMDP_SERVICE_PASSWORD }
